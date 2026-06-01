@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>免税スタッフ勤務表</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --surface: #ffffff;
+    --surface2: #f0f2f5;
+    --border: #e2e6ed;
+    --accent-narita: #2563eb;
+    --accent-haneda: #e8403a;
+    --accent-chubu: #16a34a;
+    --text: #111827;
+    --text-muted: #6b7280;
+    --text-dim: #c4c9d4;
+    --work-bg: #eff6ff;
+    --work-text: #1d4ed8;
+    --off-bg: #f9fafb;
+    --off-text: #9ca3af;
+    --special-bg: #faf5ff;
+    --special-text: #7c3aed;
+    --leave-bg: #f0fdf4;
+    --leave-text: #15803d;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    min-height: 100vh;
+  }
+  body::before { content: none; }
+  .container { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 32px 24px; }
+
+  /* ── UPLOAD SCREEN ── */
+  #uploadScreen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 80vh;
+    gap: 24px;
+  }
+  .upload-title { font-family: 'Space Mono', monospace; font-size: 28px; font-weight: 700; text-align: center; }
+  .upload-title span { color: var(--accent-narita); }
+  .upload-subtitle { color: var(--text-muted); font-size: 14px; text-align: center; line-height: 1.7; }
+  .drop-zone {
+    width: 100%;
+    max-width: 480px;
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 48px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface);
+    position: relative;
+  }
+  .drop-zone:hover, .drop-zone.dragging {
+    border-color: var(--accent-narita);
+    background: rgba(37,99,235,0.04);
+  }
+  .drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .drop-icon { font-size: 40px; margin-bottom: 16px; }
+  .drop-label { font-size: 15px; font-weight: 500; margin-bottom: 6px; }
+  .drop-hint { font-size: 12px; color: var(--text-muted); }
+  .drop-btn {
+    margin-top: 18px;
+    display: inline-block;
+    padding: 10px 24px;
+    background: #eff6ff;
+    border: 1px solid var(--accent-narita);
+    border-radius: 8px;
+    color: var(--accent-narita);
+    font-size: 13px;
+    font-family: 'Noto Sans JP', sans-serif;
+    cursor: pointer;
+    pointer-events: none;
+  }
+  .upload-error {
+    color: #ff6b6b;
+    font-size: 13px;
+    background: rgba(255,107,107,0.1);
+    border: 1px solid rgba(255,107,107,0.3);
+    border-radius: 8px;
+    padding: 10px 16px;
+    display: none;
+    max-width: 480px;
+    text-align: center;
+  }
+
+  /* ── APP SCREEN ── */
+  #appScreen { display: none; }
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 32px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .header-left h1 { font-family: 'Space Mono', monospace; font-size: clamp(18px,2.5vw,28px); font-weight: 700; }
+  .header-left h1 span { color: var(--accent-narita); }
+  .header-left p { font-size: 11px; color: var(--text-muted); margin-top: 4px; font-family: 'Space Mono', monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+  .header-right { display: flex; gap: 8px; align-items: center; }
+  .reload-btn {
+    padding: 8px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 12px;
+    font-family: 'Noto Sans JP', sans-serif;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .reload-btn:hover { border-color: var(--accent-narita); color: var(--accent-narita); }
+  .date-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px;
+  }
+  .date-nav button {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    width: 34px; height: 34px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 15px;
+    transition: all 0.15s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .date-nav button:hover { background: #eff6ff; color: var(--accent-narita); border-color: var(--accent-narita); }
+  .date-display { font-family: 'Space Mono', monospace; font-size: 16px; font-weight: 700; min-width: 100px; text-align: center; }
+  .date-display .weekday { font-size: 10px; color: var(--text-muted); display: block; font-weight: 400; }
+
+  /* Calendar strip */
+  .calendar-strip {
+    display: flex; gap: 4px; overflow-x: auto;
+    padding: 4px 2px 10px;
+    margin-bottom: 24px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .cal-day {
+    flex-shrink: 0; width: 44px;
+    padding: 8px 4px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s;
+  }
+  .cal-day:hover { border-color: var(--text-dim); }
+  .cal-day.selected { background: #eff6ff; border-color: var(--accent-narita); }
+  .cal-day .cal-num { font-family: 'Space Mono', monospace; font-size: 14px; font-weight: 700; color: var(--text); }
+  .cal-day .cal-wd { font-size: 9px; color: var(--text-muted); margin-top: 2px; letter-spacing: 0.04em; }
+  .cal-day.selected .cal-num { color: var(--accent-narita); }
+  .cal-day.sunday .cal-wd { color: #dc2626; }
+  .cal-day.saturday .cal-wd { color: #2563eb; }
+  .working-badge { margin-top: 3px; font-size: 9px; font-family: 'Space Mono', monospace; }
+
+  /* Summary */
+  .summary-bar { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+  .summary-item { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; flex: 1; min-width: 100px; }
+  .summary-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; font-family: 'Space Mono', monospace; margin-bottom: 5px; }
+  .summary-value { font-family: 'Space Mono', monospace; font-size: 22px; font-weight: 700; }
+  .summary-value small { font-size: 12px; color: var(--text-muted); }
+
+  /* View controls */
+  .view-controls { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+  .view-btn {
+    padding: 6px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 12px;
+    font-family: 'Noto Sans JP', sans-serif;
+    transition: all 0.15s;
+  }
+  .view-btn.active { background: var(--surface2); border-color: var(--text-dim); color: var(--text); }
+
+  /* Staff sections */
+  .content { display: grid; gap: 16px; }
+  .staff-section { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; animation: fadeIn 0.25s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .section-header { padding: 12px 18px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); background: var(--surface2); }
+  .section-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .section-title { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
+  .section-count { margin-left: auto; font-family: 'Space Mono', monospace; font-size: 11px; color: var(--text-dim); }
+  .staff-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1px; background: var(--border); }
+  .staff-card { background: var(--surface); padding: 16px 18px; transition: background 0.15s; }
+  .staff-card:hover { background: #f5f8ff; }
+  .staff-card.working { background: #f8faff; }
+  .staff-name { font-size: 15px; font-weight: 500; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .status-dot.on { background: var(--accent-narita); }
+  .status-dot.off { background: var(--text-dim); }
+  .status-dot.special { background: #7c3aed; }
+  .status-dot.leave { background: var(--accent-chubu); }
+  .staff-loc { font-size: 12px; padding: 3px 9px; border-radius: 4px; display: inline-block; }
+  .loc-work { background: var(--work-bg); color: var(--work-text); }
+  .loc-off { background: var(--off-bg); color: var(--off-text); border: 1px solid var(--border); }
+  .loc-special { background: var(--special-bg); color: var(--special-text); }
+  .loc-leave { background: var(--leave-bg); color: var(--leave-text); }
+  .staff-base { margin-top: 4px; font-size: 11px; color: var(--text-muted); }
+  .empty-state { padding: 36px; text-align: center; color: var(--text-dim); font-size: 14px; }
+
+  /* month title badge */
+  .month-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #eff6ff;
+    border: 1px solid rgba(37,99,235,0.25);
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--accent-narita);
+    margin-left: 10px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- UPLOAD SCREEN -->
+  <div id="uploadScreen">
+    <div class="upload-title">免税スタッフ <span>勤務表</span></div>
+    <p class="upload-subtitle">
+      毎月の勤務表Excelファイルをアップロードしてください。<br>
+      成田・羽田・中部のスケジュールを自動で読み込みます。
+    </p>
+    <div class="drop-zone" id="dropZone">
+      <input type="file" accept=".xlsx,.xls" id="fileInput" onchange="handleFile(this.files[0])">
+      <div class="drop-icon">📋</div>
+      <div class="drop-label">ファイルをドラッグ＆ドロップ</div>
+      <div class="drop-hint">または下のボタンをクリック</div>
+      <div class="drop-btn">Excelファイルを選択</div>
+    </div>
+    <div class="upload-error" id="uploadError"></div>
+  </div>
+
+  <!-- APP SCREEN -->
+  <div id="appScreen">
+    <header>
+      <div class="header-left">
+        <h1>免税スタッフ <span>勤務表</span> <span class="month-badge" id="monthBadge"></span></h1>
+        <p id="headerSub">Duty Roster</p>
+      </div>
+      <div class="header-right">
+        <button class="reload-btn" onclick="resetToUpload()">📂 ファイル変更</button>
+        <div class="date-nav">
+          <button onclick="changeDay(-1)">&#8592;</button>
+          <div class="date-display" id="dateDisplay"></div>
+          <button onclick="changeDay(1)">&#8594;</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="calendar-strip" id="calendarStrip"></div>
+    <div class="summary-bar" id="summaryBar"></div>
+    <div class="view-controls" id="viewControls"></div>
+    <div class="content" id="mainContent"></div>
+  </div>
+
+</div>
+
+<script>
+// ───────────────────────────────────────────────
+// GLOBAL STATE
+// ───────────────────────────────────────────────
+let appData = null;   // { year, month, airports: [ { name, color, staff: [{name, base, schedule:[]}] } ] }
+let currentDay = 1;
+let currentView = 'all';
+
+// ───────────────────────────────────────────────
+// DROP ZONE
+// ───────────────────────────────────────────────
+const dropZone = document.getElementById('dropZone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragging'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragging'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragging');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+
+// ───────────────────────────────────────────────
+// FILE PARSE
+// ───────────────────────────────────────────────
+function handleFile(file) {
+  if (!file) return;
+  if (!file.name.match(/\.xlsx?$/i)) {
+    showError('Excelファイル (.xlsx / .xls) のみ対応しています。');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const parsed = parseWorkbook(wb);
+      if (!parsed || !parsed.airports.length) {
+        showError('勤務表の形式を認識できませんでした。\n対応フォーマット：成田/羽田/中部のスタッフ勤務表');
+        return;
+      }
+      appData = parsed;
+      // pick a sensible default day
+      const today = new Date();
+      if (today.getFullYear() === parsed.year && (today.getMonth()+1) === parsed.month) {
+        currentDay = Math.min(today.getDate(), parsed.daysInMonth);
+      } else {
+        currentDay = 1;
+      }
+      currentView = 'all';
+      launchApp();
+    } catch(err) {
+      console.error(err);
+      showError('ファイルの読み込みに失敗しました: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function showError(msg) {
+  const el = document.getElementById('uploadError');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+// ───────────────────────────────────────────────
+// WORKBOOK PARSER
+// ───────────────────────────────────────────────
+function parseWorkbook(wb) {
+  // Support single sheet or first sheet containing the whole table
+  const sheetName = wb.SheetNames[0];
+  const ws = wb.Sheets[sheetName];
+  const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+  const airports = [];
+  let month = null, daysInMonth = 30;
+
+  // ── Step 1: collect all section title row indices ──────────────────
+  // A title row has a cell matching /\d+月.*勤務表/
+  // Also record which column the title is in (nameCol), so we can derive baseCol = nameCol+1
+  const titleRows = [];
+  for (let r = 0; r < raw.length; r++) {
+    for (let c = 0; c < raw[r].length; c++) {
+      const cell = String(raw[r][c] || '').trim();
+      if (cell.match(/\d+月.*勤務表/)) {
+        titleRows.push({ r, c, cell });
+        break;
+      }
+    }
+  }
+
+  // ── Step 2: parse each section ────────────────────────────────────
+  for (let ti = 0; ti < titleRows.length; ti++) {
+    const { r: titleR, c: titleC, cell: titleCell } = titleRows[ti];
+    const nextTitleR = ti + 1 < titleRows.length ? titleRows[ti + 1].r : raw.length;
+
+    // Name col = same col as the title; base col = nameCol + 1
+    const nameCol = titleC;
+    const baseCol = titleC + 1;
+
+    // Extract month
+    const mMatch = titleCell.match(/(\d+)月/);
+    if (mMatch && !month) month = parseInt(mMatch[1]);
+
+    // Airport name
+    let airportName = '不明';
+    if (titleCell.includes('成田')) airportName = '成田国際空港';
+    else if (titleCell.includes('羽田')) airportName = '羽田空港';
+    else if (titleCell.includes('中部')) airportName = '中部国際空港';
+    else {
+      const p = titleCell.replace(/\d+月[\s　]*/,'').replace(/スタッフ?勤務表/,'').trim();
+      if (p) airportName = p;
+    }
+
+    // ── Find day-header row: first row after titleR containing >=20 day numbers ──
+    let dayHeaderR = -1;
+    for (let r = titleR + 1; r < Math.min(titleR + 6, nextTitleR); r++) {
+      const nums = raw[r].filter(v => {
+        const n = typeof v === 'number' ? v : parseInt(String(v).trim());
+        return !isNaN(n) && n >= 1 && n <= 31;
+      });
+      if (nums.length >= 20) { dayHeaderR = r; break; }
+    }
+    if (dayHeaderR < 0) continue;
+
+    // Map column index → day number from day-header row
+    const dayColMap = [];
+    raw[dayHeaderR].forEach((v, cc) => {
+      const n = typeof v === 'number' ? v : parseInt(String(v).trim());
+      if (!isNaN(n) && n >= 1 && n <= 31) {
+        dayColMap.push({ day: n, col: cc });
+        if (n > daysInMonth) daysInMonth = n;
+      }
+    });
+
+    // Staff rows start 2 rows after day-header row (skip weekday label row)
+    const staffStartR = dayHeaderR + 2;
+
+    // ── Extract staff rows until next section ──────────────────────
+    const staff = [];
+    for (let r = staffStartR; r < nextTitleR; r++) {
+      const row = raw[r];
+      const nameCell = String(row[nameCol] || '').trim();
+      const baseCell = String(row[baseCol] || '').trim();
+
+      // Skip blank rows
+      if (!nameCell) continue;
+      // Skip header-like rows (month labels, table headers)
+      if (nameCell.match(/^\d+月$/) || nameCell.includes('勤務表')) continue;
+      if (baseCell.includes('勤務') && baseCell.includes('店舗')) continue;
+
+      const schedule = new Array(32).fill('');
+      for (const { day, col } of dayColMap) {
+        schedule[day] = String(row[col] || '').trim();
+      }
+      staff.push({ name: nameCell, base: baseCell, schedule });
+    }
+
+    if (staff.length > 0) {
+      const colors = ['#2563eb','#e8403a','#16a34a','#d97706','#7c3aed'];
+      airports.push({ name: airportName, color: colors[airports.length % colors.length], staff });
+    }
+  }
+
+  const year = new Date().getFullYear();
+  return { year, month: month || 1, daysInMonth, airports };
+}
+
+// ───────────────────────────────────────────────
+// STATUS HELPERS
+// ───────────────────────────────────────────────
+const OFF_VALS = new Set(['／', '/', '']);
+function getStatus(val) {
+  if (!val || OFF_VALS.has(val)) return 'off';
+  if (val.includes('有')) return 'leave';
+  if (val.includes('MTG')) return 'special';
+  // AM休 only (no PM work)
+  if (val.includes('AM休') && !val.includes('PM')) return 'off';
+  // AM休 + PM work
+  if (val.includes('AM休') && val.includes('PM')) return 'halfwork';
+  return 'work';
+}
+
+// Abbreviation expansion
+const LOC_ABBR = {
+  '酒': '酒煙草', 'T3': 'T3店舗', 'リ': 'THE LIQUOR', '本': '本館',
+  '〇': '出勤', 'o': '出勤', 'O': '出勤',
+  '/': null, '／': null,
+};
+
+function resolveLocation(val, base) {
+  const v = val.trim();
+  if (v in LOC_ABBR) return LOC_ABBR[v] || base;
+  return v || base;
+}
+
+function getDisplayInfo(staff, day) {
+  const val = staff.schedule[day] || '';
+  const status = getStatus(val);
+
+  let locText = '', cssClass = '', dotClass = '';
+
+  if (status === 'off') {
+    locText = '休日'; cssClass = 'loc-off'; dotClass = 'off';
+  } else if (status === 'leave') {
+    locText = '有給休暇'; cssClass = 'loc-leave'; dotClass = 'leave';
+  } else if (status === 'special') {
+    locText = val; cssClass = 'loc-special'; dotClass = 'special';
+  } else if (status === 'halfwork') {
+    const pmMatch = val.match(/PM(.+)/);
+    const pmLoc = pmMatch ? resolveLocation(pmMatch[1].trim(), staff.base) : staff.base;
+    locText = 'AM休 → PM ' + pmLoc;
+    cssClass = 'loc-work'; dotClass = 'on';
+  } else {
+    // work — parse multi-value (e.g. 'AM休\nPM酒' already handled, but also plain values)
+    const parts = val.split(/\n/);
+    locText = parts.map(p => resolveLocation(p.trim(), staff.base)).join(' → ');
+    cssClass = 'loc-work'; dotClass = 'on';
+  }
+
+  return { locText, cssClass, dotClass, status, isWorking: ['work','halfwork','special'].includes(status) };
+}
+
+// ───────────────────────────────────────────────
+// LAUNCH APP
+// ───────────────────────────────────────────────
+function launchApp() {
+  document.getElementById('uploadScreen').style.display = 'none';
+  document.getElementById('appScreen').style.display = 'block';
+
+  const { year, month, daysInMonth, airports } = appData;
+  document.getElementById('monthBadge').textContent = `${year}年${month}月`;
+  document.getElementById('headerSub').textContent = `${year} / ${String(month).padStart(2,'0')} · Duty Roster`;
+
+  renderAll();
+}
+
+function resetToUpload() {
+  appData = null;
+  document.getElementById('appScreen').style.display = 'none';
+  document.getElementById('uploadScreen').style.display = 'flex';
+  document.getElementById('uploadError').style.display = 'none';
+  document.getElementById('fileInput').value = '';
+}
+
+// ───────────────────────────────────────────────
+// WEEKDAY CALCULATOR
+// ───────────────────────────────────────────────
+const WD_JA = ['日','月','火','水','木','金','土'];
+function getWeekdayJa(year, month, day) {
+  return WD_JA[new Date(year, month-1, day).getDay()];
+}
+
+// ───────────────────────────────────────────────
+// RENDER
+// ───────────────────────────────────────────────
+function renderAll() {
+  renderCalendarStrip();
+  renderSummaryBar();
+  renderViewControls();
+  renderMain();
+}
+
+function renderCalendarStrip() {
+  const { year, month, daysInMonth, airports } = appData;
+  const allStaff = airports.flatMap(a => a.staff);
+  let html = '';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const wd = getWeekdayJa(year, month, d);
+    const isSun = wd === '日', isSat = wd === '土';
+    const isSelected = d === currentDay;
+    const workCount = allStaff.filter(s => getDisplayInfo(s, d).isWorking).length;
+    const wColor = workCount >= 6 ? '#4f9eff' : workCount >= 3 ? '#56d98a' : '#ff6b6b';
+    html += `<div class="cal-day ${isSelected?'selected':''} ${isSun?'sunday':''} ${isSat?'saturday':''}" onclick="goToDay(${d})">
+      <div class="cal-num">${d}</div>
+      <div class="cal-wd">${wd}</div>
+      <div class="working-badge" style="color:${wColor}">${workCount}名</div>
+    </div>`;
+  }
+  document.getElementById('calendarStrip').innerHTML = html;
+  setTimeout(() => {
+    const sel = document.querySelector('.cal-day.selected');
+    if (sel) sel.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' });
+  }, 50);
+}
+
+function renderSummaryBar() {
+  const { airports } = appData;
+  const counts = airports.map(ap => ap.staff.filter(s => getDisplayInfo(s, currentDay).isWorking).length);
+  const total = counts.reduce((a,b)=>a+b, 0);
+
+  let html = `<div class="summary-item">
+    <div class="summary-label">出勤総数</div>
+    <div class="summary-value" style="color:var(--text)">${total}<small> 名</small></div>
+  </div>`;
+  airports.forEach((ap, i) => {
+    html += `<div class="summary-item">
+      <div class="summary-label">${ap.name.replace('国際空港','').replace('空港','')}</div>
+      <div class="summary-value" style="color:${ap.color}">${counts[i]}<small> 名</small></div>
+    </div>`;
+  });
+  document.getElementById('summaryBar').innerHTML = html;
+}
+
+function renderViewControls() {
+  const { airports } = appData;
+  let html = `<button class="view-btn ${currentView==='all'?'active':''}" onclick="setView('all')">全空港</button>`;
+  airports.forEach((ap, i) => {
+    html += `<button class="view-btn ${currentView===String(i)?'active':''}" onclick="setView('${i}')">${ap.name.replace('国際空港','').replace('空港','')}</button>`;
+  });
+  document.getElementById('viewControls').innerHTML = html;
+}
+
+function renderStaffSection(airport) {
+  const working = airport.staff.filter(s => getDisplayInfo(s, currentDay).isWorking);
+  const others  = airport.staff.filter(s => !getDisplayInfo(s, currentDay).isWorking);
+  const ordered = [...working, ...others];
+
+  let cards = ordered.map(s => {
+    const { locText, cssClass, dotClass, isWorking } = getDisplayInfo(s, currentDay);
+    return `<div class="staff-card ${isWorking?'working':''}">
+      <div class="staff-name"><span class="status-dot ${dotClass}"></span>${s.name}</div>
+      <span class="staff-loc ${cssClass}">${locText}</span>
+    </div>`;
+  }).join('');
+
+  if (!cards) cards = '<div class="empty-state">出勤スタッフなし</div>';
+
+  return `<div class="staff-section">
+    <div class="section-header">
+      <div class="section-dot" style="background:${airport.color}"></div>
+      <div class="section-title">${airport.name}</div>
+      <div class="section-count">${working.length}/${airport.staff.length} 出勤</div>
+    </div>
+    <div class="staff-grid">${cards}</div>
+  </div>`;
+}
+
+function renderMain() {
+  const { year, month, airports } = appData;
+  const wd = getWeekdayJa(year, month, currentDay);
+  document.getElementById('dateDisplay').innerHTML =
+    `${month}月${currentDay}日 <span class="weekday">${wd}曜日</span>`;
+
+  let html = '';
+  if (currentView === 'all') {
+    airports.forEach(ap => { html += renderStaffSection(ap); });
+  } else {
+    const idx = parseInt(currentView);
+    if (airports[idx]) html = renderStaffSection(airports[idx]);
+  }
+  document.getElementById('mainContent').innerHTML = html;
+}
+
+// ───────────────────────────────────────────────
+// CONTROLS
+// ───────────────────────────────────────────────
+function changeDay(d) {
+  if (!appData) return;
+  currentDay = Math.max(1, Math.min(appData.daysInMonth, currentDay + d));
+  renderAll();
+}
+function goToDay(d) { currentDay = d; renderAll(); }
+function setView(v) {
+  currentView = v;
+  renderViewControls();
+  renderMain();
+}
+document.addEventListener('keydown', e => {
+  if (!appData) return;
+  if (e.key === 'ArrowLeft') changeDay(-1);
+  if (e.key === 'ArrowRight') changeDay(1);
+});
+</script>
+</body>
+</html>
